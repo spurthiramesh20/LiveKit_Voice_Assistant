@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Voice Assistant</title>
+    <meta charset="UTF-8">
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: sans-serif;
+            background: #f0f0f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .card {
+            width: 420px;
+            padding: 40px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        #status {
+            margin: 16px 0;
+            color: #555;
+            font-size: 14px;
+            min-height: 20px;
+        }
+        .btn-start {
+            padding: 15px 30px;
+            background: #111;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+            font-size: 16px;
+            transition: background 0.2s;
+        }
+        .btn-start:disabled { background: #888; cursor: not-allowed; }
+        #transcript {
+            margin-top: 20px;
+            padding: 12px;
+            background: #f9f9f9;
+            border-radius: 10px;
+            min-height: 200px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-size: 13px;
+            text-align: left;
+            color: #333;
+            white-space: pre-wrap;
+        }
+        .dot {
+            display: inline-block;
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            background: #ccc;
+            margin: 0 3px;
+        }
+        .dot.active { background: #4CAF50; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h2>🎙️ Voice Assistant</h2>
+    <div>
+        <span class="dot" id="dot"></span>
+        <span id="status">Ready to connect</span>
+    </div>
+    <br>
+    <button id="startBtn" class="btn-start">Start Session</button>
+    <div id="transcript">Conversation will appear here...</div>
+</div>
+
+<script>
+    const startBtn = document.getElementById('startBtn');
+    const statusDiv = document.getElementById('status');
+    const transcriptDiv = document.getElementById('transcript');
+    const dot = document.getElementById('dot');
+
+    // ✅ Store audio elements so they persist
+    const audioElements = [];
+
+    function setStatus(msg, active = false) {
+        statusDiv.innerText = msg;
+        dot.className = 'dot' + (active ? ' active' : '');
+    }
+
+    function appendTranscript(speaker, text) {
+        transcriptDiv.innerText += `\n${speaker}: ${text}`;
+    }
+
+    startBtn.onclick = async () => {
+        startBtn.disabled = true;
+        setStatus("Fetching token...");
+
+        try {
+            // 1. Get token
+            // ✅ fetch token AND dispatch agent simultaneously
+            const [res] = await Promise.all([
+                fetch("http://127.0.0.1:8000/get-token"),
+                fetch("http://127.0.0.1:8000/join-room")
+            ]);
+            const { token } = await res.json();
+
+
+            console.log("✅ Token received");
+        
+            // 2. Create room with auto-subscribe to audio
+            const room = new LivekitClient.Room({
+                // ✅ Automatically subscribe to all audio tracks
+                adaptiveStream: true,
+                dynacast: true,
+            });
+        
+            // 3. Wire up events BEFORE connecting
+            room.on(LivekitClient.RoomEvent.Connected, () => {
+                console.log("✅ Room connected");
+                setStatus("Connected, waiting for agent...", true);
+            });
+
+            room.on(LivekitClient.RoomEvent.ParticipantConnected, (participant) => {
+                console.log("Participant joined:", participant.identity);
+                setStatus(`Agent connected: ${participant.identity}`, true);
+            });
+
+            // ✅ CRITICAL FIX: Properly handle audio tracks
+            room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {
+                console.log(`Track from ${participant.identity}: kind=${track.kind}`);
+
+                if (track.kind === LivekitClient.Track.Kind.Audio) {
+                    console.log("🔊 Attaching audio track...");
+                    const audioEl = track.attach();
+                    audioEl.autoplay = true;
+                    audioEl.volume = 1.0;
+                    // ✅ Must add to DOM and explicitly play
+                    document.body.appendChild(audioEl);
+                    audioElements.push(audioEl);
+
+                    // ✅ Force play — needed after user gesture (button click counts)
+                    audioEl.play().then(() => {
+                        console.log("✅ Audio playing");
+                        setStatus("Agent is speaking...", true);
+                    }).catch(e => {
+                        console.warn("Autoplay blocked:", e);
+                        setStatus("Click anywhere to hear audio");
+                        // Resume on next click
+                        document.addEventListener('click', () => audioEl.play(), { once: true });
+                    });
+                }
+            });
+
+            room.on(LivekitClient.RoomEvent.TrackUnsubscribed, (track) => {
+                track.detach();
+            });
+
+            // ✅ Transcriptions
+            room.on(LivekitClient.RoomEvent.TranscriptionReceived, (segments, participant) => {
+                segments.forEach(segment => {
+                   if (segment.final && segment.text.trim()) {  // ✅ only show FINAL, not every partial word
+                       const speaker = participant?.identity === "user-123" ? "🧑 You" : "🤖 Bot";
+                       const line = document.createElement("p");
+                       line.style.margin = "4px 0";
+                       line.innerText = `${speaker}: ${segment.text}`;
+                       transcriptDiv.appendChild(line);
+                       transcriptDiv.scrollTop = transcriptDiv.scrollHeight;
+        }
+    });
+})
+
+            room.on(LivekitClient.RoomEvent.Disconnected, () => {
+                setStatus("Disconnected");
+                startBtn.disabled = false;
+                startBtn.innerText = "Reconnect";
+            });
+
+            // 4. Connect to LiveKit
+            await room.connect("wss://test-k5hqfnvu.livekit.cloud", token);
+
+            // 5. Enable mic — do this AFTER connect
+            await room.localParticipant.setMicrophoneEnabled(true);
+            console.log("✅ Microphone enabled");
+
+            setStatus("Listening... speak now", true);
+            startBtn.innerText = "Connected";
+
+            // ✅ NOTE: No manual agent dispatch needed!
+            // The agent worker listens for room joins automatically
+            // and the server dispatches it when a user joins.
+
+        } catch (err) {
+            console.error("Error:", err);
+            setStatus("Error: " + err.message);
+            startBtn.disabled = false;
+        }
+    };
+</script>
+</body>
+</html>
