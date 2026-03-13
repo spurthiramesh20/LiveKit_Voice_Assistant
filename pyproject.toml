@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.135.1",
+    "langfuse>=4.0.0",
+    "litellm>=1.82.1",
     "livekit-agents[cartesia,deepgram,openai,silero]~=1.4",
     "livekit-plugins-anthropic>=1.4.4",
     "livekit-plugins-deepgram>=1.4.4",

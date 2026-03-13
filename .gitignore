@@ -5,7 +5,8 @@ build/
 dist/
 wheels/
 *.egg-info
-
+pyproject.toml
+agent_output.log
 # Virtual environments
 .venv
 .env

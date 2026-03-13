@@ -84,7 +84,7 @@
     const transcriptDiv = document.getElementById('transcript');
     const dot = document.getElementById('dot');
 
-    // ✅ Store audio elements so they persist
+    //  Store audio elements so they persist
     const audioElements = [];
 
     function setStatus(msg, active = false) {
@@ -97,31 +97,29 @@
     }
 
     startBtn.onclick = async () => {
-        startBtn.disabled = true;
+        startBtn.onclick = null;
         setStatus("Fetching token...");
 
         try {
             // 1. Get token
-            // ✅ fetch token AND dispatch agent simultaneously
-            const [res] = await Promise.all([
-                fetch("http://127.0.0.1:8000/get-token"),
-                fetch("http://127.0.0.1:8000/join-room")
-            ]);
-            const { token } = await res.json();
+            // fetch token AND dispatch agent simultaneously
+            const res = await fetch("/get-token");
+            const { token, livekit_url, room: roomName } = await res.json();
+            await fetch(`/join-room?room=${roomName}`);
 
 
-            console.log("✅ Token received");
+            console.log("Token received");
         
             // 2. Create room with auto-subscribe to audio
             const room = new LivekitClient.Room({
-                // ✅ Automatically subscribe to all audio tracks
+                //  Automatically subscribe to all audio tracks
                 adaptiveStream: true,
                 dynacast: true,
             });
         
             // 3. Wire up events BEFORE connecting
             room.on(LivekitClient.RoomEvent.Connected, () => {
-                console.log("✅ Room connected");
+                console.log("Room connected");
                 setStatus("Connected, waiting for agent...", true);
             });
 
@@ -130,7 +128,7 @@
                 setStatus(`Agent connected: ${participant.identity}`, true);
             });
 
-            // ✅ CRITICAL FIX: Properly handle audio tracks
+            // CRITICAL FIX: Properly handle audio tracks
             room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {
                 console.log(`Track from ${participant.identity}: kind=${track.kind}`);
 
@@ -139,13 +137,13 @@
                     const audioEl = track.attach();
                     audioEl.autoplay = true;
                     audioEl.volume = 1.0;
-                    // ✅ Must add to DOM and explicitly play
+                    // Must add to DOM and explicitly play
                     document.body.appendChild(audioEl);
                     audioElements.push(audioEl);
 
-                    // ✅ Force play — needed after user gesture (button click counts)
+                    //  Force play — needed after user gesture (button click counts)
                     audioEl.play().then(() => {
-                        console.log("✅ Audio playing");
+                        console.log("Audio playing");
                         setStatus("Agent is speaking...", true);
                     }).catch(e => {
                         console.warn("Autoplay blocked:", e);
@@ -160,11 +158,12 @@
                 track.detach();
             });
 
-            // ✅ Transcriptions
+            //  Transcriptions
+//  Transcriptions
             room.on(LivekitClient.RoomEvent.TranscriptionReceived, (segments, participant) => {
                 segments.forEach(segment => {
-                   if (segment.final && segment.text.trim()) {  // ✅ only show FINAL, not every partial word
-                       const speaker = participant?.identity === "user-123" ? "🧑 You" : "🤖 Bot";
+                   if (segment.final && segment.text.trim()) {  // only show FINAL, not every partial word
+                       const speaker = participant?.identity?.startsWith("user-") ? "🙋 You" : "🤖 Bot";
                        const line = document.createElement("p");
                        line.style.margin = "4px 0";
                        line.innerText = `${speaker}: ${segment.text}`;
@@ -181,16 +180,16 @@
             });
 
             // 4. Connect to LiveKit
-            await room.connect("wss://test-k5hqfnvu.livekit.cloud", token);
+            await room.connect(livekit_url, token);
 
             // 5. Enable mic — do this AFTER connect
             await room.localParticipant.setMicrophoneEnabled(true);
-            console.log("✅ Microphone enabled");
+            console.log(" Microphone enabled");
 
             setStatus("Listening... speak now", true);
             startBtn.innerText = "Connected";
 
-            // ✅ NOTE: No manual agent dispatch needed!
+            // NOTE: No manual agent dispatch needed!
             // The agent worker listens for room joins automatically
             // and the server dispatches it when a user joins.
 
