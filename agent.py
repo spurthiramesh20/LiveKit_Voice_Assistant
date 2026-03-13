@@ -63,6 +63,6 @@ if __name__ == "__main__":
     cli.run_app(WorkerOptions(
         entrypoint_fnc=entrypoint,
         prewarm_fnc=prewarm,
-        agent_name="voice-bot" # ✅ Crucial: Matches your FastAPI dispatch
+        agent_name="voice-bot" 
     ))
 
