@@ -10,3 +10,4 @@ agent_output.log
 # Virtual environments
 .venv
 .env
+.vscode/

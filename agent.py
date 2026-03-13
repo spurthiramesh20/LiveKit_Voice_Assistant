@@ -50,7 +50,7 @@ async def entrypoint(ctx: JobContext):
         )
 
             
-    await session.start(
+    await session.start( 
         room=ctx.room,
         agent=Agent(
             instructions="You are a helpful voice assistant. Keep responses VERY SHORT — maximum 1-2 short sentences. Never give long explanations. If asked a complex question, give a brief summary only."
